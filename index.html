@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🤝手繋ぎシミュレーター</title>
+    <style>
+        :root { --panel-width: 300px; }
+        body { margin: 0; font-family: 'Helvetica Neue', Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; background: #ffffff; overflow: hidden; }
+        #ui-panel {
+            position: absolute; 
+            top: 10px; 
+            left: 10px; 
+            width: var(--panel-width);
+            max-height: calc(100vh - 20px);
+            max-height: calc(100dvh - 20px); /* アドレスバーの可変長に対応 */
+            background: rgba(255, 255, 255, 0.95); 
+            padding: 15px; 
+            padding-bottom: 40px; /* 一番下の要素が隠れないよう余白を確保 */
+            border-radius: 15px; 
+            z-index: 100; 
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; /* iOSでの滑らかなスクロール */
+            touch-action: pan-y; /* 縦スワイプ操作（スクロール）を許可 */
+            border: 1px solid rgba(255,255,255,0.3); 
+            backdrop-filter: blur(10px); 
+            -webkit-backdrop-filter: blur(10px);
+            box-sizing: border-box;
+            transition: all 0.2s ease-out; /* 開閉アニメーションを滑らかに */
+        }
+        #canvas-container { width: 100vw; height: 100vh; cursor: move; touch-action: none; }
+
+        @media screen and (max-width: 480px) { 
+            :root { --panel-width: calc(100vw - 20px); }
+            #ui-panel { left: 10px; right: 10px; }
+        }
+        
+        @media screen and (orientation: landscape) and (max-height: 500px) {
+            :root { --panel-width: 260px; }
+            #ui-panel { top: 5px; left: 5px; padding: 10px; max-height: calc(100vh - 10px); }
+            .app-title { font-size: 1.1rem; }
+            .input-group { padding: 8px; margin-bottom: 5px; }
+        }
+
+        /* 折りたたんだ（閉じた）時の専用スタイル */
+        #ui-panel.collapsed {
+            max-height: none !important;
+            padding: 10px 15px !important;
+            overflow: hidden !important;
+            width: auto;
+            max-width: calc(100vw - 20px);
+        }
+
+        @media screen and (max-width: 480px) { 
+            /* スマホ表示で閉じた場合、右端の固定を解除してタイトルサイズへ収める */
+            #ui-panel.collapsed { right: auto; }
+        }
+
+        .panel-header { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            cursor: pointer; 
+            user-select: none; 
+            gap: 10px; 
+            position: sticky;
+            top: -15px;
+            background: rgba(255, 255, 255, 0.98);
+            padding: 12px 15px;
+            margin: -15px -15px 10px -15px;
+            z-index: 10;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            border-top-left-radius: 15px;
+            border-top-right-radius: 15px;
+        }
+        #toggle-text { 
+            font-size: 12px; 
+            font-weight: bold; 
+            color: #666; 
+            background: #eee; 
+            padding: 4px 10px; 
+            border-radius: 10px; 
+            white-space: nowrap; /* テキストの意図しない改行を防止 */
+        }
+        .collapsed #ui-content { display: none; }
+
+        .app-title { 
+            font-size: 1.2rem; 
+            margin: 0; 
+            color: #333; 
+            font-weight: bold; 
+            white-space: nowrap; /* タイトルの改行を防止 */
+        }
+        .app-description { font-size: 11px; color: #777; margin-top: 8px; margin-bottom: 5px; line-height: 1.5; text-align: center; }
+        
+        .app-disclaimer { 
+            font-size: 9px; 
+            color: #aaa; 
+            margin-bottom: 12px; 
+            line-height: 1.4; 
+            text-align: left;
+            background: #f9f9f9;
+            padding: 8px;
+            border-radius: 8px;
+        }
+
+        .input-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; margin-bottom: 10px; }
+        .group-a { background: #fff5f0; border: 1px solid #ffe0d0; }
+        .group-b { background: #f0f7ff; border: 1px solid #d0e7ff; }
+        .section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+        .section-header strong { font-size: 15px; color: #444; }
+        .input-row { display: flex; gap: 8px; align-items: flex-end; width: 100%; }
+        .input-item { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        .hint { font-size: 10px; color: #999; margin-bottom: 2px; font-weight: bold; }
+        input, select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; background: white; color: #333; width: 100%; box-sizing: border-box; }
+        
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] { -moz-appearance: textfield; }
+
+        .color-picker { width: 100%; height: 38px; border: 2px solid #999; border-radius: 4px; cursor: pointer; padding: 0; background: none; appearance: none; -webkit-appearance: none; }
+        
+        .switch-btn { width: 100%; padding: 12px; background: #333; color: white; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 14px; -webkit-tap-highlight-color: transparent; margin-bottom: 10px; }
+        .switch-btn:active { background: #000; transform: scale(0.98); }
+        .swap-btn { margin-bottom: 5px; }
+
+        .anim-controls {
+            display: flex;       
+            gap: 8px;            
+            margin-bottom: 10px;
+        }
+        .btn-anim {
+            flex: 1;             
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            background: #fff;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .btn-anim.active {
+            background: #333;
+            color: #fff;
+            border-color: #333;
+        }
+
+        .share-btn { 
+            width: 100%; padding: 12px; background: #000; color: white; border: none; border-radius: 10px; 
+            font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 13px; 
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            text-decoration: none; margin-top: 10px;
+        }
+        .share-btn:active { transform: scale(0.98); opacity: 0.8; }
+
+        .other-tools-link { margin-top: 20px; padding: 10px; background: #f9f9f9; border-radius: 10px; text-align: center; }
+        .other-tools-link a { text-decoration: none; color: #333; font-size: 12px; font-weight: bold; border: 2px solid #333; padding: 8px 15px; border-radius: 30px; display: inline-block; transition: 0.3s; margin: 4px; }
+        .other-tools-link a:hover { background: #333; color: #fff; }
+
+        .usage-notes { font-size: 10px; color: #999; margin-top: 12px; line-height: 1.5; text-align: center; }
+
+        .info-box { background: #ffffff; padding: 15px; border-radius: 12px; margin-top: 12px; border: 1px solid #eee; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); }
+        .info-row { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; }
+        .info-row:not(:last-child) { border-bottom: 1px dashed #eee; margin-bottom: 4px; }
+        .info-label { color: #555; font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px; }
+        .info-value { font-weight: 800; font-size: 18px; color: #2c3e50; font-variant-numeric: tabular-nums; }
+        .unit { font-size: 11px; margin-left: 3px; color: #7f8c8d; font-weight: normal; }
+        
+        #view-label { 
+            position: absolute; 
+            bottom: 20px; 
+            right: 15px; 
+            background: rgba(0,0,0,0.7); 
+            color: white; 
+            padding: 8px 16px; 
+            border-radius: 20px; 
+            font-size: 12px; 
+            font-weight: bold; 
+            z-index: 90; 
+            pointer-events: none; 
+        }
+        .crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; border: 2px solid rgba(0,0,0,0.15); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+    
+        .pose-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        .pose-grid .btn-anim { flex: 1 1 calc(50% - 8px); }
+        .opt-row { font-size: 12px; color: #555; margin: 4px 5px 10px; display: flex; align-items: center; gap: 6px; }
+        .opt-row input { width: auto; }
+    </style>
+</head>
+<body>
+
+<div id="ui-panel">
+    <div class="panel-header" onclick="togglePanel()">
+        <h1 class="app-title">🤝手繋ぎシミュレーター</h1>
+        <span id="toggle-text">閉じる</span>
+    </div>
+
+    <div id="ui-content">
+        <p class="app-description">性別と身長から手の大きさを推測して、手の繋ぎ方をシミュレーションします。</p>
+
+        <div class="input-group group-a">
+            <div class="section-header"><strong>A</strong></div>
+            <div class="input-row">
+                <div class="input-item"><span class="hint">名前</span><input type="text" id="nameA" placeholder="名前A" oninput="updateScene()"></div>
+                <div class="input-item" style="flex: 0.6;"><span class="hint">性別</span><select id="genderA" onchange="calcFromHeight('A')"><option value="male" selected>男</option><option value="female">女</option></select></div>
+            </div>
+            <div class="input-row">
+                <div class="input-item"><span class="hint">身長 (cm)</span><input type="number" id="heightA" value="171.5" step="0.1" oninput="calcFromHeight('A')"></div>
+                <div class="input-item"><span class="hint">手首〜中指先 (cm)※優先</span><input type="number" id="handA" value="18.5" step="0.1" oninput="calcFromHand('A')"></div>
+                <div class="input-item" style="flex: 0.35;"><span class="hint">色</span><input type="color" id="colorA" class="color-picker" value="#ffcc99" oninput="updateScene()"></div>
+            </div>
+        </div>
+
+        <div class="input-group group-b">
+            <div class="section-header"><strong>B</strong></div>
+            <div class="input-row">
+                <div class="input-item"><span class="hint">名前</span><input type="text" id="nameB" placeholder="名前B" oninput="updateScene()"></div>
+                <div class="input-item" style="flex: 0.6;"><span class="hint">性別</span><select id="genderB" onchange="calcFromHeight('B')"><option value="male">男</option><option value="female" selected>女</option></select></div>
+            </div>
+            <div class="input-row">
+                <div class="input-item"><span class="hint">身長 (cm)</span><input type="number" id="heightB" value="158.0" step="0.1" oninput="calcFromHeight('B')"></div>
+                <div class="input-item"><span class="hint">手首〜中指先 (cm)※優先</span><input type="number" id="handB" value="16.6" step="0.1" oninput="calcFromHand('B')"></div>
+                <div class="input-item" style="flex: 0.35;"><span class="hint">色</span><input type="color" id="colorB" class="color-picker" value="#ffad60" oninput="updateScene()"></div>
+            </div>
+        </div>
+
+        <div style="padding: 0 5px;">
+            <div class="pose-grid">
+                <button id="btn-pose-0" class="btn-anim active" onclick="setPose(0)">恋人つなぎ</button>
+                <button id="btn-pose-1" class="btn-anim" onclick="setPose(1)">握手</button>
+                <button id="btn-pose-2" class="btn-anim" onclick="setPose(2)">手のひらを合わせる</button>
+            </div>
+            <label class="opt-row"><input type="checkbox" id="armToggle" checked onchange="updateArms()">腕（手首から先）を表示</label>
+            <button class="switch-btn swap-btn" onclick="swapAB()">⇄ AとBを入れ替える</button>
+        </div>
+
+        <div id="info-container">
+            <div class="info-box" id="info"></div>
+            <button class="share-btn" onclick="shareToX()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path></svg>で結果をシェアする
+            </button>
+            <div class="other-tools-link">
+                <p style="font-size: 10px; color: #888; margin-bottom: 8px;">こちらもチェック❣🤩</p>
+                <a href="https://qwertyaz111.github.io/my-site-hub/">ツール・シミュレーター一覧</a>
+            </div>
+            <div class="usage-notes">
+                スクショ投稿や加工、トレース等はご自由にお楽しみください。<br>
+                ※営利目的や商用利用はご遠慮ください。
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="view-label">恋人つなぎ</div>
+<div id="canvas-container"></div>
+
+<script id="core-src">
+// ===== CORE (pure math: hand skeleton, collision, auto-fit) =====
+const rad = d => d * Math.PI / 180;
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = a => Math.sqrt(vdot(a, a));
+const vnorm = a => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mm = (a, b) => {
+    const r = new Array(9);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+        r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+    return r;
+};
+const mv = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const mtv = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+const rx = a => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; };
+const ry = a => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
+const rz = a => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
+
+// ---- hand dimensions (base: wrist to middle fingertip 18.5cm, unit cm) ----
+const BASE_HAND = 18.5;
+const PALM = { w: 8.4, l: 10.2, t: 2.6 };
+const HT = PALM.t / 2;
+const FING = [
+    { x: 2.7,  L: [3.9, 2.3, 1.9], r: 0.70 },
+    { x: 0.9,  L: [4.4, 2.7, 2.0], r: 0.72 },
+    { x: -0.9, L: [4.1, 2.5, 2.0], r: 0.68 },
+    { x: -2.7, L: [3.2, 1.9, 1.8], r: 0.60 }
+];
+const CURL = [85, 100, 65];
+FING.forEach(f => { f.z = -(PALM.t / 2 - f.r); });   // finger centre line: flush with the palm-side surface
+const THUMB_L = [4.4, 3.0, 2.4], THUMB_RS = [0.95, 0.9, 0.82];
+const THUMB_BASE = [1.8, 0.8, 0.0];
+const THUMB_TIP = 2.4;
+const PC = [0, 5.1, -HT];       // palm-side surface center
+const WEB = [3.4, 6.5, -HT];    // thumb/index web
+
+// ---- hand state ----
+function mkHand(f, n, th, o) {
+    o = o || {};
+    return {
+        f: f, n: n, th: th || null, k: 1, p: [0, 0, 0], R: null, flip: false, bx: 0, bz: 0, e: o.e ? o.e.slice() : null,
+        c: (o.c || [0.10, 0.13, 0.17, 0.22]).slice(),
+        s: (o.s || [3, 0.5, -2, -5]).slice(),
+        t: (o.t || [0.15, 0, 0]).slice()
+    };
+}
+function setOrient(h, k) {
+    const f = vnorm(h.f);
+    const n = vnorm(vsub(h.n, vmul(f, vdot(h.n, f))));
+    const xDir = vcross(n, f);
+    h.flip = h.th ? vdot(h.th, xDir) < 0 : false;
+    const Z = vmul(n, -1);
+    h.R = [xDir[0], f[0], Z[0], xDir[1], f[1], Z[1], xDir[2], f[2], Z[2]];
+    h.k = k;
+}
+const toW = (h, l) => { const sx = h.flip ? -h.k : h.k; return vadd(h.p, mv(h.R, [sx * l[0], h.k * l[1], h.k * l[2]])); };
+const toL = (h, w) => { const sx = h.flip ? -h.k : h.k; const v = mtv(h.R, vsub(w, h.p)); return [v[0] / sx, v[1] / h.k, v[2] / h.k]; };
+function place(h, aLocal, wPt) {
+    h.p = [0, 0, 0];
+    const a = toW(h, aLocal);
+    h.p = vsub(wPt, a);
+}
+
+// ---- skeleton (local coords) ----
+function fingerPts(h, i) {
+    const f = FING[i], c = h.c[i], e = h.e ? h.e[i] : c, s = rad(h.s[i]);
+    const base = [f.x, PALM.l - 0.2, f.z];
+    const F1 = mm(rx(-rad(CURL[0]) * c), rz(-s));
+    const p1 = vadd(base, vmul(mv(F1, [0, 1, 0]), f.L[0]));
+    const F2 = mm(F1, rx(-rad(CURL[1]) * e));
+    const p2 = vadd(p1, vmul(mv(F2, [0, 1, 0]), f.L[1]));
+    const F3 = mm(F2, rx(-rad(CURL[2]) * e));
+    const p3 = vadd(p2, vmul(mv(F3, [0, 1, 0]), f.L[2]));
+    return [base, p1, p2, p3];
+}
+function thumbPts(h, t) {
+    t = t || h.t;
+    const Rtb = mm(mm(rx(-0.12), ry(0)), rz(-0.75));
+    const Rc = mm(mm(rx(-rad(50) * t[0]), ry(rad(t[2]))), rz(-rad(t[1])));
+    const F1 = mm(Rtb, Rc);
+    const base = THUMB_BASE;
+    const p1 = vadd(base, vmul(mv(F1, [0, 1, 0]), THUMB_L[0]));
+    const F2 = mm(F1, rx(-rad(55) * t[0]));
+    const p2 = vadd(p1, vmul(mv(F2, [0, 1, 0]), THUMB_L[1]));
+    const F3 = mm(F2, rx(-rad(70) * t[0]));
+    const p3 = vadd(p2, vmul(mv(F3, [0, 1, 0]), THUMB_L[2]));
+    return [base, p1, p2, p3];
+}
+
+// ---- forearm (bends at the wrist: bx=flexion, bz=side deviation) ----
+const ARM_LEN = 24, ARM_W = 2.6, ARM_T = 1.95, ARM_START = [0, 0.4, 0];
+function armFrame(h) { return mm(rx(rad(h.bx)), rz(rad(h.bz))); }          // local arm frame
+function armEndLocal(h) { return vadd(ARM_START, vmul(mv(armFrame(h), [0, -1, 0]), ARM_LEN)); }
+function armDirW(h) { return vnorm(vsub(toW(h, armEndLocal(h)), toW(h, ARM_START))); }
+
+// ---- capsules (world) for collision ----
+const PALM_XS = [-3, -2, -1, 0, 1, 2, 3];
+function capsules(h, withArm) {
+    const out = [], r1 = HT * h.k;
+    PALM_XS.forEach(x => out.push({ a: toW(h, [x, 1.3, 0]), b: toW(h, [x, 8.9, 0]), r: r1, tag: 'palm' }));
+    for (let i = 0; i < 4; i++) {
+        const pts = fingerPts(h, i).map(p => toW(h, p));
+        for (let j = 0; j < 3; j++) out.push({ a: pts[j], b: pts[j + 1], r: FING[i].r * h.k, tag: 'f' + i });
+    }
+    const tp = thumbPts(h).map(p => toW(h, p));
+    for (let j = 0; j < 3; j++) out.push({ a: tp[j], b: tp[j + 1], r: THUMB_RS[j] * h.k, tag: 'th' });
+    if (withArm) { const dl = vnorm(vsub(armEndLocal(h), ARM_START)); out.push({ a: toW(h, vadd(ARM_START, vmul(dl, 3))), b: toW(h, armEndLocal(h)), r: ARM_T * h.k, tag: 'arm' }); }
+    return out;
+}
+function segDist(p1, q1, p2, q2) {
+    const d1 = vsub(q1, p1), d2 = vsub(q2, p2), r = vsub(p1, p2);
+    const a = vdot(d1, d1), e = vdot(d2, d2), f = vdot(d2, r);
+    const cl = (x) => Math.max(0, Math.min(1, x));
+    let s, t;
+    if (a <= 1e-9 && e <= 1e-9) return vlen(r);
+    if (a <= 1e-9) { s = 0; t = cl(f / e); }
+    else {
+        const c = vdot(d1, r);
+        if (e <= 1e-9) { t = 0; s = cl(-c / a); }
+        else {
+            const b = vdot(d1, d2), den = a * e - b * b;
+            s = den !== 0 ? cl((b * f - c * e) / den) : 0;
+            t = (b * s + f) / e;
+            if (t < 0) { t = 0; s = cl(-c / a); }
+            else if (t > 1) { t = 1; s = cl((b - c) / a); }
+        }
+    }
+    return vlen(vsub(vadd(p1, vmul(d1, s)), vadd(p2, vmul(d2, t))));
+}
+// penetration (cm) between two hands: returns {sum, max}
+function penetration(hA, hB, margin, withArm) {
+    const A = capsules(hA, withArm), B = capsules(hB, withArm);
+    let sum = 0, max = 0;
+    for (const a of A) for (const b of B) {
+        const d = segDist(a.a, a.b, b.a, b.b) - a.r - b.r - (margin || 0);
+        if (d < 0) { sum += d * d; if (-d > max) max = -d; }
+    }
+    return { sum: sum, max: max };
+}
+function minGap(hA, hB, tagsA, tagsB) {
+    const A = capsules(hA, true).filter(c => !tagsA || tagsA.includes(c.tag)), B = capsules(hB, true).filter(c => !tagsB || tagsB.includes(c.tag));
+    let m = 1e9;
+    for (const a of A) for (const b of B) m = Math.min(m, segDist(a.a, a.b, b.a, b.b) - a.r - b.r);
+    return m;
+}
+
+// ---- solvers ----
+function solveCurl(h, i, worldPt) {
+    const l = toL(h, worldPt), f = FING[i];
+    const ty = l[1] - PALM.l, tz = l[2] - f.z;
+    let best = 0, bd = 1e9;
+    for (let c = 0; c <= 1.3; c += 0.01) {
+        let y = 0, z = 0, a = 0;
+        for (let j = 0; j < 3; j++) { a += rad(CURL[j]) * c; y += f.L[j] * Math.cos(a); z -= f.L[j] * Math.sin(a); }
+        const d = (y - ty) * (y - ty) + (z - tz) * (z - tz);
+        if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+}
+function solveThumb(h, worldPt) {
+    let best = [0.2, 0, 0], bd = 1e9;
+    for (let tc = 0; tc <= 1.2001; tc += 0.1) for (let ts = -40; ts <= 40; ts += 20) for (let tt = -60; tt <= 60; tt += 20) {
+        const w = toW(h, thumbPts(h, [tc, ts, tt])[3]);
+        const d = vlen(vsub(w, worldPt));
+        if (d < bd) { bd = d; best = [tc, ts, tt]; }
+    }
+    return best;
+}
+function backPt(me, other, i, frac, zl) {
+    const f = FING[i], len = f.L[0] + f.L[1] + f.L[2];
+    const tip = toW(me, [f.x, PALM.l + frac * len, 0]);
+    const l = toL(other, tip);
+    return toW(other, [l[0], l[1], zl]);
+}
+function wrapBack(me, other, frac, zl) { for (let i = 0; i < 4; i++) me.c[i] = solveCurl(me, i, backPt(me, other, i, frac, zl)); }
+function thumbOver(me, other, lx, ly) { me.t = solveThumb(me, toW(other, [lx, ly, HT + 0.7])); }
+
+// generic pattern-search optimizer
+function optimize(vars, cost, maxEvals) {
+    let best = cost(), evals = 1;
+    let step = vars.map(v => v.step);
+    while (evals < maxEvals) {
+        let improved = false;
+        for (let i = 0; i < vars.length && evals < maxEvals; i++) {
+            const v = vars[i], x0 = v.get();
+            for (const dir of [1, -1]) {
+                const x1 = Math.max(v.min, Math.min(v.max, x0 + dir * step[i]));
+                if (x1 === x0) continue;
+                v.set(x1); const c = cost(); evals++;
+                if (c < best - 1e-9) { best = c; improved = true; break; }
+                v.set(x0);
+            }
+        }
+        if (!improved) { step = step.map(s => s * 0.5); if (Math.max(...step.map((s, i) => s / vars[i].step)) < 0.06) break; }
+    }
+    return best;
+}
+
+
+// ===== auto-fit for each pose =====
+const VAR = (get, set, min, max, step, after) => ({ get, set: v => { set(v); if (after) after(); }, min, max, step });
+const clampv = (v, a, b) => Math.max(a, Math.min(b, v));
+function fingerVars(h, after, cmax, smax) {
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+        out.push(VAR(() => h.c[i], v => h.c[i] = v, 0, cmax || 1.3, 0.08, after));
+        out.push(VAR(() => h.s[i], v => h.s[i] = v, -(smax || 25), smax || 25, 3, after));
+    }
+    return out;
+}
+function fingerVarsE(h, smax) {
+    const out = [];
+    for (let i = 0; i < 4; i++) out.push(VAR(() => h.c[i], v => h.c[i] = v, 0, 1.3, 0.06), VAR(() => h.e[i], v => h.e[i] = v, 0, 1.3, 0.06), VAR(() => h.s[i], v => h.s[i] = v, -(smax || 20), smax || 20, 3));
+    return out;
+}
+function thumbVars(h, after) {
+    return [VAR(() => h.t[0], v => h.t[0] = v, 0, 1.2, 0.1, after), VAR(() => h.t[1], v => h.t[1] = v, -40, 40, 6, after), VAR(() => h.t[2], v => h.t[2] = v, -60, 60, 8, after)];
+}
+const tipW = (h, i) => toW(h, fingerPts(h, i)[3]);
+const thumbTipW = h => toW(h, thumbPts(h)[3]);
+const armCost = (h, want) => 12 * (1 - vdot(armDirW(h), vnorm(want)));
+const armVars = (h, after) => [VAR(() => h.bx, v => h.bx = v, -50, 50, 6, after), VAR(() => h.bz, v => h.bz = v, -30, 30, 5, after)];
+// gap between the closest finger capsules of two hands (packing term: fingers should touch, not float apart)
+function fingerContact(A, B) {
+    const ca = capsules(A, false).filter(c => c.tag[0] === 'f'), cb = capsules(B, false).filter(c => c.tag[0] === 'f');
+    let s = 0;
+    for (const [P, Q] of [[ca, cb], [cb, ca]]) for (const a of P) {
+        let m = 1e9;
+        for (const b of Q) m = Math.min(m, segDist(a.a, a.b, b.a, b.b) - a.r - b.r);
+        s += Math.pow(Math.max(0, m), 2);
+    }
+    return s;
+}
+const d2 = (a, b) => { const d = vlen(vsub(a, b)); return d * d; };
+
+
+// ---- shared contact helpers ----
+const ptGap = (p, caps) => { let m = 1e9; for (const c of caps) { const g = segDist(p, p, c.a, c.b) - c.r; if (g < m) m = g; } return m; };
+const bodyCaps = h => capsules(h, true).filter(c => c.tag === 'palm' || c.tag === 'arm');
+// distance from a world point to the flat dorsal patch of hand o (zc = patch height in o's local units)
+function backDist(o, p, zc) {
+    const l = toL(o, p);
+    const q = toW(o, [clampv(l[0], -3.4, 3.4), clampv(l[1], 0.5, 9.6), zc]);
+    return vlen(vsub(p, q));
+}
+// the smaller palm must lie flat on the bigger one (one-sided: the part of the big palm that sticks out is irrelevant)
+function palmFlat(A, B) {
+    const S = A.k <= B.k ? A : B, L = S === A ? B : A;
+    const cq = capsules(L, false).filter(c => c.tag === 'palm'); let s = 0, n = 0;
+    for (const x of [-2.5, 0, 2.5]) for (const y of [2.5, 5, 7.5]) { const g = Math.max(0, ptGap(toW(S, [x, y, -HT]), cq)); s += g * g; n++; }
+    return s / n;
+}
+// the webs (skin between the finger bases) of each hand
+const webPts = h => [0, 1, 2].map(j => toW(h, [(FING[j].x + FING[j + 1].x) / 2, PALM.l + 0.3, FING[j].z]));
+// web of one hand must press against the pad of the partner's finger (0.3 = skin thickness)
+function webPad(A, B) {
+    let s = 0;
+    for (const [h, o] of [[A, B], [B, A]]) {
+        const caps = capsules(o, false).filter(c => c.tag[0] === 'f');
+        for (const p of webPts(h)) { const g = ptGap(p, caps) - 0.3; s += g > 0 ? g * g : 0.3 * g * g; }
+    }
+    return s;
+}
+
+// finger i's straight tip projected sideways onto the partner's back at partner-local height yl
+function backAt(me, other, i, yl, zl) {
+    const f = FING[i], len = f.L[0] + f.L[1] + f.L[2];
+    const tip = toW(me, [f.x, PALM.l + 0.5 * len, 0]);
+    const l = toL(other, tip);
+    return toW(other, [l[0], yl, zl]);
+}
+// number of neighbouring fingers (sorted side by side) that belong to the same hand: 0 = perfectly alternating A,B,A,B
+function altBreaks(A, B, j) {
+    const v = [];
+    for (const [w, h] of [[0, A], [1, B]]) for (let i = 0; i < 4; i++) v.push([toW(h, fingerPts(h, i)[j])[2], w]);
+    v.sort((a, b) => a[0] - b[0]);
+    let n = 0; for (let i = 1; i < v.length; i++) if (v[i][1] === v[i - 1][1]) n++;
+    return n;
+}
+const altAll = (A, B) => altBreaks(A, B, 1) + altBreaks(A, B, 2) + altBreaks(A, B, 3);
+
+// ---------- lovers' hold ----------
+// palms lie flat on each other, fingers alternate A,B,A,B in the contact plane, and every web
+// (skin between the finger bases) presses against the pad of a partner finger.  Works for any size ratio:
+// the smaller hand opens its fingers and the bigger one closes them so both finger sets mesh.
+const LOVERS_STARTS = [{ dz: 0.9, sp: 1, sx: 1 }, { dz: -0.9, sp: 1, sx: 1 }, { dz: 0.45, sp: 1, sx: 1 }, { dz: -0.45, sp: 1, sx: 1 },
+    // fall-backs for extreme size ratios: stronger size-dependent spread of the fingers
+    { dz: 0.9, sp: 1, sx: 1.7 }, { dz: -0.9, sp: 1, sx: 1.7 }, { dz: 0.45, sp: 0.8, sx: 2.3 }, { dz: -0.45, sp: 0.8, sx: 2.3 }];
+function fitLovers(kA, kB, evals) {
+    let best = null;
+    for (const st of LOVERS_STARTS) {
+        const SMAX = 60;
+        const P = { sA: 0, sB: 0, tilt: 8, gap: 0.2, dy: 0, dz: st.dz };
+        const fA = Math.pow(2 * kB / (kA + kB), st.sx), fB = Math.pow(2 * kA / (kA + kB), st.sx);     // size-aware initial finger spread
+        const mk = (n, f) => mkHand([0, -1, 0], n, [0, 0, 1], { s: [22, 8, -8, -22].map(v => clampv(v * st.sp * f, -SMAX, SMAX)), c: [.25, .25, .25, .25], e: [.25, .25, .25, .25], t: [.3, 0, 0] });
+        const A = mk([1, 0, 0], fA), B = mk([-1, 0, 0], fB);
+        const layout = () => {
+            const a = rad(P.sA), b = rad(P.sB), t = rad(P.tilt);
+            A.f = [Math.sin(t), -Math.cos(a) * Math.cos(t), -Math.sin(a)]; B.f = [Math.sin(t), -Math.cos(b) * Math.cos(t), -Math.sin(b)];
+            setOrient(A, kA); setOrient(B, kB);
+            place(A, PC, [-P.gap / 2, 0, -P.dz / 2]); place(B, PC, [P.gap / 2, P.dy, P.dz / 2]);
+        };
+        layout();
+        const lay = [VAR(() => P.sA, v => P.sA = v, -10, 10, 2, layout), VAR(() => P.sB, v => P.sB = v, -10, 10, 2, layout), VAR(() => P.tilt, v => P.tilt = v, -5, 20, 3, layout),
+            VAR(() => P.gap, v => P.gap = v, -0.5, 2.5, 0.2, layout), VAR(() => P.dy, v => P.dy = v, -4, 4, 0.4, layout), VAR(() => P.dz, v => P.dz = v, -3, 3, 0.3, layout)];
+        const fin = [];
+        for (const h of [A, B]) for (let i = 0; i < 4; i++) {
+            fin.push(VAR(() => h.c[i], v => h.c[i] = v, 0, 1.3, 0.06), VAR(() => h.e[i], v => h.e[i] = v, 0, 1.3, 0.06), VAR(() => h.s[i], v => h.s[i] = v, -SMAX, SMAX, 3));
+        }
+        fin.push(...thumbVars(A), ...thumbVars(B), ...armVars(A), ...armVars(B));
+        const base = () => 2000 * penetration(A, B, 0.03, true).sum + 12 * Math.pow(minGap(A, B, ['palm'], ['palm']), 2) + 400 * palmFlat(A, B);
+        const cost = () => {
+            let c = base() + 2.5 * fingerContact(A, B) + 40 * altAll(A, B) + 80 * webPad(A, B);
+            const M = vmul(vadd(toW(A, PC), toW(B, PC)), 0.5);
+            for (const [h, o] of [[A, B], [B, A]]) {
+                for (let i = 0; i < 4; i++) {
+                    const pts = fingerPts(h, i);
+                    // interlace: middle joints lie in the contact plane between the palms
+                    for (const j of [1, 2]) { const w = toW(h, pts[j]); c += 3 * Math.pow(w[0] - M[0], 2); }
+                    // fingertip hooks onto the back of the partner's hand
+                    c += 0.8 * d2(toW(h, pts[3]), backAt(h, o, i, 11.5, 1.45));
+                    c += 25 * Math.pow(Math.max(0, 0.6 - h.e[i]), 2) + 25 * Math.pow(Math.max(0, 0.3 - h.c[i]), 2);
+                }
+                // 【追加】隣り合う指の曲がり具合（角度）を揃えるペナルティ
+                for (let i = 0; i < 3; i++) {
+                    c += 120 * Math.pow(h.c[i] - h.c[i + 1], 2);
+                    c += 120 * Math.pow(h.e[i] - h.e[i + 1], 2);
+                }
+            }
+            c += 0.3 * d2(thumbTipW(A), toW(B, [3.0, 6.5, HT + 0.7])) + 0.3 * d2(thumbTipW(B), toW(A, [3.0, 6.5, HT + 0.7]));
+            // forearms cross each other (the two forearms swap sides and cross), the hands themselves stay as they were
+            c += 5 * (armCost(A, [-0.35, 1, -0.6]) + armCost(B, [0.35, 1, 0.6]));
+            return c;
+        };
+        optimize(lay, base, 500);
+        const c = optimize(lay.concat(fin), cost, evals || 3500);
+        const ok = altAll(A, B) === 0 && penetration(A, B, 0, true).max < 0.03 && palmFlat(A, B) < 0.015;
+        if (!best || (ok && !best.ok) || (ok === best.ok && c < best.cost)) best = { A, B, cost: c, ok };
+        if (best.ok && best.cost < 250) break;
+    }
+    return best;
+}
+
+// ---------- palms together (palms flush, fingers straight and touching) ----------
+function fitPalms(kA, kB) {
+    const o = () => ({ c: [0, 0, 0, 0], e: [0, 0, 0, 0], s: [0, 0, 0, 0], t: [0.05, -15, 0] });
+    const A = mkHand([0, 1, 0], [1, 0, 0], [0, 0, 1], o()), B = mkHand([0, 1, 0], [-1, 0, 0], [0, 0, 1], o());
+    setOrient(A, kA); setOrient(B, kB);
+    // the two palm centres meet, so a small palm sits entirely inside a big one whatever the sizes
+    place(A, PC, [0, 0, 0]); place(B, PC, [0, 0, 0]);
+    const vars = thumbVars(A).concat(thumbVars(B));
+    const cost = () => {
+        let c = 2000 * penetration(A, B, 0, false).sum;
+        for (const h of [A, B]) {
+            // thumbs lie flush against the contact plane (side by side, never sunk into the partner), straight, pointing up and out
+            const sg = h === A ? -1 : 1, tp = thumbPts(h).map(p => toW(h, p));
+            for (const j of [2, 3]) c += 4 * Math.pow(tp[j][0] - sg * THUMB_RS[Math.min(j, 2)] * h.k, 2);
+            c += 3 * h.t[0] * h.t[0] + 0.002 * Math.pow(h.t[1] + 15, 2);
+        }
+        return c;
+    };
+    optimize(vars, cost, 2500);
+    // forearms: tilt them apart a little so the thicker wrists do not sink into each other
+    const av = [VAR(() => A.bx, v => A.bx = v, -50, 50, 4), VAR(() => B.bx, v => B.bx = v, -50, 50, 4)];
+    optimize(av, () => 2000 * penetration(A, B, 0.03, true).sum + 0.002 * (A.bx * A.bx + B.bx * B.bx), 400);
+    return { A, B, cost: 0 };
+}
+
+// ---------- handshake ----------
+// palms (and the thumb/index webs) lie against each other; every finger then wraps the partner's hand as far as it can:
+// against a small partner the fingers close around the back of the hand (even reaching the wrist), against a big
+// partner they stay more open and just cling to the edge of the hand.
+const HS_PATCH = [[3.4, 6.5], [2, 4.5], [3.4, 4], [1.5, 6.5], [2.6, 5.4]];     // palm area around the web
+function fitHandshake(kA, kB, evals) {
+    let best = null;
+    for (const st of [{ a: 30, w: 0 }, { a: 18, w: 15 }, { a: 40, w: -12 }]) {
+        const r = fitHandshake1(kA, kB, evals, st);
+        const fg = Math.max(...fingerGaps(r.A, r.B), ...fingerGaps(r.B, r.A));
+        r.ok = penetration(r.A, r.B, 0, true).max < 0.03 && minGap(r.A, r.B, ['palm'], ['palm']) < 0.3 && fg < 0.2;
+        if (!best || (r.ok && !best.ok) || (r.ok === best.ok && r.cost < best.cost)) best = r;
+        if (best.ok) break;
+    }
+    return best;
+}
+// gap between each finger (mid/distal joint) and the partner's palm/arm
+function fingerGaps(h, o) {
+    const bc = bodyCaps(o), out = [];
+    for (let i = 0; i < 4; i++) {
+        const pts = fingerPts(h, i).map(p => toW(h, p));
+        out.push(Math.min(ptGap(pts[2], bc), ptGap(pts[3], bc)) - FING[i].r * h.k);
+    }
+    return out;
+}
+function fitHandshake1(kA, kB, evals, st) {
+    const P = { aA: st.a, aB: st.a, wA: st.w, wB: -st.w, gap: 0, dx: 0, dy: 0 };
+    const sp = [3, 0.5, -2, -5];
+    // 【修正】法線(n)を反転させて上下を正しくし、thも[0,1,0]にしてフリップ判定を整合させ親指を上にする
+    const mk = (f, n) => mkHand(f, n, [0, 1, 0], { s: sp.slice(), c: [.4, .4, .4, .4], e: [.5, .5, .5, .5], t: [.3, 0, 0] });
+    const A = mk([1, 0, 0], [0, 0, 1]), B = mk([-1, 0, 0], [0, 0, -1]);
+    const layout = () => {
+        const a = rad(P.aA), b = rad(P.aB), wa = rad(P.wA), wb = rad(P.wB);
+        A.f = [Math.cos(a) * Math.cos(wa), -Math.sin(a), -Math.cos(a) * Math.sin(wa)];
+        B.f = [-Math.cos(b) * Math.cos(wb), -Math.sin(b), Math.cos(b) * Math.sin(wb)];
+        setOrient(A, kA); setOrient(B, kB);
+        place(A, WEB, [-P.dx / 2, -P.dy / 2, P.gap / 2]); place(B, WEB, [P.dx / 2, P.dy / 2, -P.gap / 2]);
+    };
+    layout();
+    // the two hands share one approach angle (mirror symmetric layout); offsets stay free
+    const lay = [VAR(() => P.aA, v => { P.aA = v; P.aB = v; }, 0, 45, 5, layout), VAR(() => P.wA, v => { P.wA = v; P.wB = -v; }, -35, 35, 5, layout),
+        VAR(() => P.gap, v => P.gap = v, -0.5, 3, 0.3, layout), VAR(() => P.dx, v => P.dx = v, -6, 6, 0.6, layout), VAR(() => P.dy, v => P.dy = v, -5, 5, 0.5, layout)];
+    const fin = fingerVarsE(A, 14).concat(fingerVarsE(B, 14), thumbVars(A), thumbVars(B), armVars(A), armVars(B));
+    const patch = () => {
+        let c = 0;
+        for (const [h, o] of [[A, B], [B, A]]) {
+            const pc = capsules(o, false).filter(x => x.tag === 'palm');
+            for (const [x, y] of HS_PATCH) { const g = Math.max(0, ptGap(toW(h, [x, y, -HT]), pc)); c += g * g; }
+        }
+        return c / HS_PATCH.length;
+    };
+    const base = () => 5000 * penetration(A, B, 0.03, true).sum + 200 * Math.pow(minGap(A, B, ['palm'], ['palm']), 2) + 10 * d2(toW(A, WEB), toW(B, WEB)) + 300 * patch();
+    const wrap = (h, o) => {
+        const bc = bodyCaps(o); let c = 0;
+        for (let i = 0; i < 4; i++) {
+            const pts = fingerPts(h, i).map(p => toW(h, p));
+            // mid / distal joints cling to the partner's hand
+            for (const j of [2, 3]) { const g = Math.max(0, ptGap(pts[j], bc) - FING[i].r * h.k); c += 8 * g * g; }
+            // the fingertip reaches for the back of the partner's hand: arrives there on a small hand, falls short on a big one
+            const d = backDist(o, pts[3], HT + FING[i].r * h.k / o.k);
+            c += 0.6 * d * d;
+        }
+        return c;
+    };
+    const cost = () => {
+        let c = base() + wrap(A, B) + wrap(B, A);
+        c += 0.8 * d2(thumbTipW(A), toW(B, [3.2, 5.5, HT + 0.9])) + 0.8 * d2(thumbTipW(B), toW(A, [3.2, 5.5, HT + 0.9]));
+        c += armCost(A, [-1, 0.55, 0]) + armCost(B, [1, 0.55, 0]);   // forearms rise away from the clasp: V shape
+        return c;
+    };
+    optimize(lay, base, 600);
+    let c = optimize(lay.concat(fin), cost, evals || 4000);
+    // a finger that still floats free is re-seeded over a coarse grid of bends, then everything is polished again
+    const grid = [0, 0.25, 0.5, 0.75, 1.0, 1.3];
+    let redo = false;
+    for (const [h, o] of [[A, B], [B, A]]) {
+        const fg = fingerGaps(h, o);
+        for (let i = 0; i < 4; i++) {
+            if (fg[i] < 0.15) continue;
+            redo = true;
+            let bc = cost(), bv = [h.c[i], h.e[i], h.s[i]]; const s0 = h.s[i];
+            for (const cc of grid) for (const ee of grid) for (const ss of [s0 - 8, s0, s0 + 8]) {
+                h.c[i] = cc; h.e[i] = ee; h.s[i] = clampv(ss, -14, 14);
+                const v = cost(); if (v < bc - 1e-9) { bc = v; bv = [cc, ee, h.s[i]]; }
+            }
+            h.c[i] = bv[0]; h.e[i] = bv[1]; h.s[i] = bv[2];
+        }
+    }
+    if (redo) c = optimize(lay.concat(fin), cost, 1500);
+    return { A, B, cost: c };
+}
+</script>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.158.0/build/three.module.js';
+
+// ===== APP: rendering (three.js) and UI =====
+const $ = id => document.getElementById(id);
+let scene, camera, renderer, grid;
+let rotation = { x: 0.12, y: 0.6 }, camDist = 50, isDragging = false, previousTouch = null, initialPinchDist = null;
+let current = 0, fitTimer = null, lastRes = null;
+const fitCache = {};
+const visuals = {}, labels = {};
+
+const POSES = [
+    { id: 'lovers', name: '恋人つなぎ', view: { yaw: 1.1, pitch: 0.15, dist: 46 } },
+    { id: 'shake', name: '握手', view: { yaw: 0.35, pitch: 0.15, dist: 58 } },
+    { id: 'palms', name: '手のひらを合わせる', view: { yaw: 0.9, pitch: 0.12, dist: 48 } }
+];
+
+// ---------- geometry / visuals ----------
+function roundedPalmGeo(w, h, d, r, seg) {
+    const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
+    const p = g.attributes.position, n = g.attributes.normal;
+    const v = new THREE.Vector3(), c = new THREE.Vector3(), dv = new THREE.Vector3();
+    const hw = w / 2 - r, hh = h / 2 - r, hd = d / 2 - r;
+    for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        c.set(Math.max(-hw, Math.min(hw, v.x)), Math.max(-hh, Math.min(hh, v.y)), Math.max(-hd, Math.min(hd, v.z)));
+        dv.copy(v).sub(c);
+        if (dv.length() > 1e-6) { dv.normalize(); n.setXYZ(i, dv.x, dv.y, dv.z); v.copy(c).addScaledVector(dv, r); }
+        const t = (v.y + h / 2) / h;
+        v.x *= 0.8 + 0.2 * Math.min(1, t * 1.5);
+        p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.translate(0, h / 2, 0);
+    return g;
+}
+let palmGeo, cylGeo, sphGeo, armGeo;
+function buildVisual(color) {
+    const mat = new THREE.MeshPhongMaterial({ color: color, transparent: true, opacity: 0.85 });
+    const group = new THREE.Group();
+    const mk = geo => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; group.add(m); return m; };
+    const v = { mat: mat, group: group, palm: mk(palmGeo), arm: mk(armGeo), cyl: [], sph: [] };
+    for (let i = 0; i < 15; i++) v.cyl.push(mk(cylGeo));
+    for (let i = 0; i < 20; i++) v.sph.push(mk(sphGeo));
+    scene.add(group);
+    return v;
+}
+const _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4();
+function setSeg(mesh, a, b, r) {
+    const A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
+    const dir = B.clone().sub(A), len = dir.length() || 1e-6;
+    _q.setFromUnitVectors(_up, dir.divideScalar(len));
+    mesh.matrix.compose(A.add(B).multiplyScalar(0.5), _q, new THREE.Vector3(r, len, r));
+    mesh.matrixWorldNeedsUpdate = true;
+}
+function setSph(mesh, p, r) {
+    mesh.matrix.compose(new THREE.Vector3(p[0], p[1], p[2]), _q.identity(), new THREE.Vector3(r, r, r));
+    mesh.matrixWorldNeedsUpdate = true;
+}
+function updateVisual(v, h) {
+    const k = h.k, sx = h.flip ? -k : k, R = h.R;
+    v.palm.matrix.set(R[0] * sx, R[1] * k, R[2] * k, h.p[0], R[3] * sx, R[4] * k, R[5] * k, h.p[1], R[6] * sx, R[7] * k, R[8] * k, h.p[2], 0, 0, 0, 1);
+    v.palm.matrixWorldNeedsUpdate = true;
+    for (let i = 0; i < 4; i++) {
+        const pts = fingerPts(h, i).map(p => toW(h, p)), r = FING[i].r * k;
+        for (let j = 0; j < 3; j++) setSeg(v.cyl[i * 3 + j], pts[j], pts[j + 1], r);
+        for (let j = 0; j < 4; j++) setSph(v.sph[i * 4 + j], pts[j], r);
+    }
+    const tp = thumbPts(h).map(p => toW(h, p));
+    for (let j = 0; j < 3; j++) setSeg(v.cyl[12 + j], tp[j], tp[j + 1], THUMB_RS[j] * k);
+    for (let j = 0; j < 4; j++) setSph(v.sph[16 + j], tp[j], THUMB_RS[Math.min(j, 2)] * k);
+    // forearm (elliptical cross-section)
+    const F = armFrame(h);
+    const wd = u => { const w = mv(R, [sx * u[0], k * u[1], k * u[2]]); return new THREE.Vector3(w[0], w[1], w[2]); };
+    const ex = wd(mv(F, [1, 0, 0])), ey = wd(mv(F, [0, -1, 0])), ez = wd(mv(F, [0, 0, 1]));
+    const c = toW(h, vadd(ARM_START, vmul(mv(F, [0, -1, 0]), ARM_LEN / 2)));
+    _m.makeBasis(ex.multiplyScalar(ARM_W), ey.clone().multiplyScalar(-ARM_LEN), ez.multiplyScalar(ARM_T));
+    _m.setPosition(c[0], c[1], c[2]);
+    v.arm.matrix.copy(_m); v.arm.matrixWorldNeedsUpdate = true;
+    v.arm.visible = $('armToggle').checked;
+}
+
+function makeLabel(text) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = '#333'; ctx.textAlign = 'center';
+    ctx.fillText(text, 256, 70);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+    sp.scale.set(30, 7.5, 1);
+    return sp;
+}
+
+// ---------- inputs ----------
+const val = id => $(id).value;
+const handCm = t => parseFloat(val('hand' + t)) || BASE_HAND;
+const HAND_MIN = 9, HAND_MAX = 30;      // range the poses are tuned for (anything outside is clamped for the calculation)
+const getK = t => Math.min(HAND_MAX, Math.max(HAND_MIN, handCm(t))) / BASE_HAND;
+
+function calcFromHeight(t) {
+    const h = parseFloat(val('height' + t));
+    if (!h) return;
+    $('hand' + t).value = (val('gender' + t) === 'male' ? h * 0.096 + 2.0 : h * 0.088 + 2.7).toFixed(1);
+    updateScene();
+}
+function calcFromHand(t) {
+    const hand = parseFloat(val('hand' + t));
+    if (!hand) return;
+    $('height' + t).value = (val('gender' + t) === 'male' ? (hand - 2.0) / 0.096 : (hand - 2.7) / 0.088).toFixed(1);
+    updateScene();
+}
+
+// ---------- scene update ----------
+function fitKey() { return POSES[current].id + '|' + getK('A').toFixed(3) + '|' + getK('B').toFixed(3); }
+
+function applyResult(res) {
+    lastRes = res;
+    visuals.A.group.visible = visuals.B.group.visible = true;
+    updateVisual(visuals.A, res.A); updateVisual(visuals.B, res.B);
+    // grid under the lowest point
+    let minY = 1e9;
+    for (const h of [res.A, res.B]) for (const c of capsules(h, $('armToggle').checked)) minY = Math.min(minY, c.a[1] - c.r, c.b[1] - c.r);
+    grid.position.y = minY - 2;
+    refreshLabels();
+}
+
+function refreshLabels() {
+    if (!lastRes) return;
+    ['A', 'B'].forEach(t => {
+        if (labels[t]) { scene.remove(labels[t]); labels[t].material.map.dispose(); labels[t].material.dispose(); }
+        const name = val('name' + t) || t;
+        labels[t] = makeLabel(`${name} (手${handCm(t).toFixed(1)}cm)`);
+        const h = lastRes[t];
+        const showArm = $('armToggle').checked;
+        const anchor = showArm ? toW(h, vadd(ARM_START, vmul(mv(armFrame(h), [0, -1, 0]), 18))) : toW(h, [0, -2, 0]);
+        labels[t].position.set(anchor[0], anchor[1] + 6, anchor[2]);
+        scene.add(labels[t]);
+    });
+}
+
+// ---------- fitting (runs in a Web Worker; falls back to the main thread) ----------
+const FITS = { lovers: fitLovers, shake: fitHandshake, palms: fitPalms };
+let worker = null, workerURL = null, workerBroken = false, inflight = null, jobId = 0;
+function getWorker() {
+    if (workerBroken) return null;
+    if (worker) return worker;
+    try {
+        if (!workerURL) {
+            const glue = '\nconst FITS = { lovers: fitLovers, shake: fitHandshake, palms: fitPalms };\n' +
+                'onmessage = e => { const d = e.data, r = FITS[d.pose](d.kA, d.kB); postMessage({ id: d.id, res: { A: r.A, B: r.B, cost: r.cost } }); };';
+            workerURL = URL.createObjectURL(new Blob([$('core-src').textContent + glue], { type: 'text/javascript' }));
+        }
+        worker = new Worker(workerURL);
+    } catch (err) { workerBroken = true; worker = null; }
+    return worker;
+}
+function requestFit() {
+    const p = POSES[current], key = fitKey();
+    if (fitCache[key]) { applyResult(fitCache[key]); $('view-label').innerText = p.name; return; }
+    $('view-label').innerText = p.name + '（計算中…）';
+    if (inflight === key) return;
+    const kA = getK('A'), kB = getK('B'), id = ++jobId;
+    const finish = res => {
+        fitCache[key] = res;
+        if (inflight === key) inflight = null;
+        if (fitKey() === key) { applyResult(res); $('view-label').innerText = POSES[current].name; }
+    };
+    if (worker && inflight) { worker.terminate(); worker = null; }     // drop a stale job
+    inflight = key;
+    const w = getWorker();
+    if (w) {
+        w.onmessage = e => { if (e.data.id === id) finish(e.data.res); };
+        w.onerror = () => { workerBroken = true; try { w.terminate(); } catch (_) {} worker = null; inflight = null; requestFit(); };
+        w.postMessage({ id, pose: p.id, kA, kB });
+    } else {
+        setTimeout(() => finish(FITS[p.id](kA, kB)), 30);
+    }
+}
+function runFit() { requestFit(); }
+function scheduleFit(delay) {
+    clearTimeout(fitTimer);
+    if (!fitCache[fitKey()]) $('view-label').innerText = POSES[current].name + '（計算中…）';
+    fitTimer = setTimeout(runFit, delay === undefined ? 200 : delay);
+}
+
+function updateScene() {
+    const hA = parseFloat(val('heightA')) || 171.5, hB = parseFloat(val('heightB')) || 158;
+    visuals.A.mat.color.set(val('colorA')); visuals.B.mat.color.set(val('colorB'));
+    $('info').innerHTML = `
+        <div class="info-row"><span class="info-label">✋ 手の大きさの差</span><span class="info-value">${Math.abs(handCm('A') - handCm('B')).toFixed(1)}<span class="unit">cm</span></span></div>
+        <div class="info-row"><span class="info-label">📏 身長差</span><span class="info-value">${Math.abs(hA - hB).toFixed(1)}<span class="unit">cm</span></span></div>`
+        + ((handCm('A') < HAND_MIN || handCm('A') > HAND_MAX || handCm('B') < HAND_MIN || handCm('B') > HAND_MAX)
+            ? `<div class="usage-notes" style="margin-top:6px">※手の大きさは${HAND_MIN}〜${HAND_MAX}cmの範囲で計算します</div>` : '');
+    refreshLabels();
+    scheduleFit();
+}
+
+function setPose(i) {
+    current = i;
+    POSES.forEach((p, j) => $('btn-pose-' + j).classList.toggle('active', j === i));
+    resetView();
+    scheduleFit(0);
+}
+function resetView() {
+    const v = POSES[current].view;
+    rotation.y = v.yaw; rotation.x = v.pitch;
+    camDist = v.dist * (getK('A') + getK('B')) / 2;
+}
+function swapAB() {
+    ['name', 'gender', 'height', 'hand', 'color'].forEach(f => { const a = $(f + 'A'), b = $(f + 'B'); const t = a.value; a.value = b.value; b.value = t; });
+    updateScene();
+}
+function togglePanel() {
+    const panel = $('ui-panel');
+    panel.classList.toggle('collapsed');
+    $('toggle-text').innerText = panel.classList.contains('collapsed') ? '開く' : '閉じる';
+}
+function updateArms() {
+    if (lastRes) { visuals.A.arm.visible = visuals.B.arm.visible = $('armToggle').checked; applyResult(lastRes); }
+}
+function shareToX() {
+    const nA = val('nameA') || 'A', nB = val('nameB') || 'B';
+    const text = `${nA}(手${handCm('A').toFixed(1)}cm)と${nB}(手${handCm('B').toFixed(1)}cm)が「${POSES[current].name}」！\n#手繋ぎシミュレーター\n`;
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(window.location.href)}`, '_blank');
+}
+
+// ---------- controls ----------
+function setupControls() {
+    const c = $('canvas-container');
+    const move = (dx, dy) => { rotation.y -= dx * 0.005; rotation.x = Math.max(-1.4, Math.min(1.4, rotation.x + dy * 0.005)); };
+    c.addEventListener('mousedown', () => isDragging = true);
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', e => { if (isDragging) move(e.movementX, e.movementY); });
+    c.addEventListener('wheel', e => { camDist = Math.max(15, Math.min(150, camDist + e.deltaY * 0.04)); }, { passive: true });
+    c.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) { isDragging = true; previousTouch = e.touches[0]; initialPinchDist = null; }
+        else if (e.touches.length === 2) { isDragging = false; initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+    }, { passive: false });
+    window.addEventListener('touchend', () => { isDragging = false; initialPinchDist = null; });
+    window.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && isDragging && previousTouch) {
+            if (e.cancelable) e.preventDefault();
+            const t = e.touches[0]; move(t.clientX - previousTouch.clientX, t.clientY - previousTouch.clientY); previousTouch = t;
+        } else if (e.touches.length === 2 && initialPinchDist !== null) {
+            if (e.cancelable) e.preventDefault();
+            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            camDist = Math.max(15, Math.min(150, camDist - (d - initialPinchDist) * 0.1)); initialPinchDist = d;
+        }
+    }, { passive: false });
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    let cx = 0, cy = 0, cz = 0;
+    if (lastRes) {
+        const a = toW(lastRes.A, [0, 5, 0]), b = toW(lastRes.B, [0, 5, 0]);
+        cx = (a[0] + b[0]) / 2; cy = (a[1] + b[1]) / 2; cz = (a[2] + b[2]) / 2;
+    }
+    const cp = Math.cos(rotation.x);
+    camera.position.set(cx + Math.sin(rotation.y) * cp * camDist, cy + Math.sin(rotation.x) * camDist, cz + Math.cos(rotation.y) * cp * camDist);
+    camera.lookAt(cx, cy, cz);
+    renderer.render(scene, camera);
+}
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+    camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 2000);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    $('canvas-container').appendChild(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2.5));
+    grid = new THREE.GridHelper(400, 200, 0xeeeeee, 0xf5f5f5);
+    scene.add(grid);
+
+    palmGeo = roundedPalmGeo(PALM.w, PALM.l, PALM.t, 1.0, 8);
+    cylGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1);
+    sphGeo = new THREE.SphereGeometry(1, 14, 10);
+    armGeo = new THREE.CylinderGeometry(0.93, 1, 1, 20, 1);
+    visuals.A = buildVisual(val('colorA')); visuals.B = buildVisual(val('colorB'));
+    visuals.A.group.visible = visuals.B.group.visible = false;      // shown once the first fit arrives
+
+    setupControls();
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+    document.querySelectorAll('#ui-panel input, #ui-panel select').forEach(el => el.addEventListener('blur', () => { $('ui-panel').scrollTop = 0; window.scrollTo(0, 0); }));
+
+    Object.assign(window, { updateScene, calcFromHeight, calcFromHand, setPose, swapAB, resetView, togglePanel, updateArms, shareToX });
+    resetView();
+    POSES.forEach((p, j) => $('btn-pose-' + j).classList.toggle('active', j === current));
+    updateScene();
+    animate();
+}
+init();
+
+</script>
+</body>
+</html>
