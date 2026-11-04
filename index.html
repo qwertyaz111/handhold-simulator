@@ -635,15 +635,26 @@ function fitPalms(kA, kB) {
 // against a small partner the fingers close around the back of the hand (even reaching the wrist), against a big
 // partner they stay more open and just cling to the edge of the hand.
 const HS_PATCH = [[3.4, 6.5], [2, 4.5], [3.4, 4], [1.5, 6.5], [2.6, 5.4]];     // palm area around the web
+// extra starting layouts, tried only when the three standard starts leave a finger floating or the hands sunk into each other
+// (typically a big size difference); the offsets (dx, dy) are given for both signs because A and B may be swapped
+const HS_EXTRA_BASE = [
+    { a: 24, w: -2, gap: 0.4, dx: -2.6, dy: -2.1 }, { a: 34, w: -1, gap: 0.4, dx: -1.8, dy: -0.8 }, { a: 24, w: 10, gap: 0, dx: -0.9, dy: -2.6 },
+    { a: 41, w: 16, gap: 0.4, dx: -3.6, dy: 1.4 }, { a: 17, w: 1, gap: 1.2, dx: -3.7, dy: -2.7 }, { a: 30, w: -8, gap: 0.2, dx: -1.5, dy: -1.5 }
+];
+const HS_EXTRA = [];
+HS_EXTRA_BASE.forEach(b => { HS_EXTRA.push(b); HS_EXTRA.push({ a: b.a, w: -b.w, gap: b.gap, dx: -b.dx, dy: -b.dy }); });
 function fitHandshake(kA, kB, evals) {
     let best = null;
-    for (const st of [{ a: 30, w: 0 }, { a: 18, w: 15 }, { a: 40, w: -12 }]) {
-        const r = fitHandshake1(kA, kB, evals, st);
-        const fg = Math.max(...fingerGaps(r.A, r.B), ...fingerGaps(r.B, r.A));
-        r.ok = penetration(r.A, r.B, 0, true).max < 0.03 && minGap(r.A, r.B, ['palm'], ['palm']) < 0.3 && fg < 0.2;
+    const run = (st, ev) => {
+        const r = fitHandshake1(kA, kB, ev, st);
+        const fg = Math.max(...fingerGaps(r.A, r.B), ...fingerGaps(r.B, r.A)), pen = penetration(r.A, r.B, 0, true).max;
+        r.ok = pen < 0.03 && minGap(r.A, r.B, ['palm'], ['palm']) < 0.3 && fg < 0.2;
+        r.bad = pen > 0.05 || fg > 0.5;
         if (!best || (r.ok && !best.ok) || (r.ok === best.ok && r.cost < best.cost)) best = r;
-        if (best.ok) break;
-    }
+    };
+    for (const st of [{ a: 30, w: 0 }, { a: 18, w: 15 }, { a: 40, w: -12 }]) { run(st, evals); if (best.ok) break; }
+    // big size difference: the standard starts fail, so try more starting layouts until one works
+    if (!best.ok && best.bad) for (const st of HS_EXTRA) { run(st, 2500); if (best.ok || !best.bad) break; }
     return best;
 }
 // gap between each finger (mid/distal joint) and the partner's palm/arm
@@ -656,7 +667,7 @@ function fingerGaps(h, o) {
     return out;
 }
 function fitHandshake1(kA, kB, evals, st) {
-    const P = { aA: st.a, aB: st.a, wA: st.w, wB: -st.w, gap: 0, dx: 0, dy: 0 };
+    const P = { aA: st.a, aB: st.a, wA: st.w, wB: -st.w, gap: st.gap || 0, dx: st.dx || 0, dy: st.dy || 0 };
     const sp = [3, 0.5, -2, -5];
     // 【修正】法線(n)を反転させて上下を正しくし、thも[0,1,0]にしてフリップ判定を整合させ親指を上にする
     const mk = (f, n) => mkHand(f, n, [0, 1, 0], { s: sp.slice(), c: [.4, .4, .4, .4], e: [.5, .5, .5, .5], t: [.3, 0, 0] });
@@ -672,7 +683,9 @@ function fitHandshake1(kA, kB, evals, st) {
     // the two hands share one approach angle (mirror symmetric layout); offsets stay free
     const lay = [VAR(() => P.aA, v => { P.aA = v; P.aB = v; }, 0, 45, 5, layout), VAR(() => P.wA, v => { P.wA = v; P.wB = -v; }, -35, 35, 5, layout),
         VAR(() => P.gap, v => P.gap = v, -0.5, 3, 0.3, layout), VAR(() => P.dx, v => P.dx = v, -6, 6, 0.6, layout), VAR(() => P.dy, v => P.dy = v, -5, 5, 0.5, layout)];
-    const fin = fingerVarsE(A, 14).concat(fingerVarsE(B, 14), thumbVars(A), thumbVars(B), armVars(A), armVars(B));
+    // with a big size difference the big hand may fan its fingers out wider to cover the small hand
+    const SM = 14 + Math.min(18, Math.max(0, Math.max(kA, kB) / Math.min(kA, kB) - 1.5) * 14);
+    const fin = fingerVarsE(A, SM).concat(fingerVarsE(B, SM), thumbVars(A), thumbVars(B), armVars(A), armVars(B));
     const patch = () => {
         let c = 0;
         for (const [h, o] of [[A, B], [B, A]]) {
@@ -712,7 +725,7 @@ function fitHandshake1(kA, kB, evals, st) {
             redo = true;
             let bc = cost(), bv = [h.c[i], h.e[i], h.s[i]]; const s0 = h.s[i];
             for (const cc of grid) for (const ee of grid) for (const ss of [s0 - 8, s0, s0 + 8]) {
-                h.c[i] = cc; h.e[i] = ee; h.s[i] = clampv(ss, -14, 14);
+                h.c[i] = cc; h.e[i] = ee; h.s[i] = clampv(ss, -SM, SM);
                 const v = cost(); if (v < bc - 1e-9) { bc = v; bv = [cc, ee, h.s[i]]; }
             }
             h.c[i] = bv[0]; h.e[i] = bv[1]; h.s[i] = bv[2];
