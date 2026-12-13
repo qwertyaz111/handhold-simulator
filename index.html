@@ -281,8 +281,9 @@ const rx = a => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c,
 const ry = a => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
 const rz = a => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
 
-// ---- hand dimensions (base: wrist to middle fingertip 18.5cm, unit cm) ----
-const BASE_HAND = 18.5;
+// ---- hand dimensions (geometry: wrist to middle fingertip 19.19cm, unit cm) ----
+const BASE_HAND = 18.5; // fallback displayed hand length
+const MODEL_HAND = 19.19; // actual modeled length; scale so displayed handCm matches rendered size
 const PALM = { w: 8.4, l: 10.2, t: 2.6 };
 const HT = PALM.t / 2;
 const FING = [
@@ -833,7 +834,7 @@ function makeLabel(text) {
 const val = id => $(id).value;
 const handCm = t => parseFloat(val('hand' + t)) || BASE_HAND;
 const HAND_MIN = 9, HAND_MAX = 30;      // range the poses are tuned for (anything outside is clamped for the calculation)
-const getK = t => Math.min(HAND_MAX, Math.max(HAND_MIN, handCm(t))) / BASE_HAND;
+const getK = t => Math.min(HAND_MAX, Math.max(HAND_MIN, handCm(t))) / MODEL_HAND;
 
 function calcFromHeight(t) {
     const h = parseFloat(val('height' + t));
