@@ -47,7 +47,7 @@
         /* 折りたたんだ（閉じた）時の専用スタイル */
         #ui-panel.collapsed {
             max-height: none !important;
-            padding: 10px 15px !important;
+            padding: 8px 10px !important;
             overflow: hidden !important;
             width: auto;
             max-width: calc(100vw - 20px);
@@ -84,7 +84,8 @@
             border-radius: 10px; 
             white-space: nowrap; /* テキストの意図しない改行を防止 */
         }
-        .collapsed #ui-content { display: none; }
+        .collapsed #ui-content, .collapsed .app-title { display: none; }
+        .collapsed .panel-header { margin: 0; padding: 0; border-bottom: none; position: static; }
 
         .app-title { 
             font-size: 1.2rem; 
@@ -246,7 +247,7 @@
             </button>
             <div class="other-tools-link">
                 <p style="font-size: 10px; color: #888; margin-bottom: 8px;">こちらもチェック❣🤩</p>
-                <a href="https://qwertyaz111.github.io/my-site-hub/">ツール・シミュレーター一覧</a>
+                <a href="https://qwertyaz111.github.io/my-site-hub/">体格差シミュレーター一覧</a>
             </div>
             <div class="usage-notes">
                 スクショ投稿や加工、トレース等はご自由にお楽しみください。<br>
@@ -952,7 +953,7 @@ function swapAB() {
 function togglePanel() {
     const panel = $('ui-panel');
     panel.classList.toggle('collapsed');
-    $('toggle-text').innerText = panel.classList.contains('collapsed') ? '開く' : '閉じる';
+    $('toggle-text').innerText = panel.classList.contains('collapsed') ? '設定を表示' : '閉じる';
 }
 function updateArms() {
     if (lastRes) { visuals.A.arm.visible = visuals.B.arm.visible = $('armToggle').checked; applyResult(lastRes); }
