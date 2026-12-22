@@ -967,7 +967,7 @@ function shareToX() {
 // ---------- controls ----------
 function setupControls() {
     const c = $('canvas-container');
-    const move = (dx, dy) => { rotation.y -= dx * 0.005; rotation.x = Math.max(-1.4, Math.min(1.4, rotation.x + dy * 0.005)); };
+    const move = (dx, dy) => { rotation.y -= dx * 0.005; rotation.x = Math.max(-Math.PI * 0.499, Math.min(Math.PI * 0.499, rotation.x + dy * 0.005)); };
     c.addEventListener('mousedown', () => isDragging = true);
     window.addEventListener('mouseup', () => isDragging = false);
     window.addEventListener('mousemove', e => { if (isDragging) move(e.movementX, e.movementY); });
