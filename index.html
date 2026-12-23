@@ -971,7 +971,7 @@ function setupControls() {
     c.addEventListener('mousedown', () => isDragging = true);
     window.addEventListener('mouseup', () => isDragging = false);
     window.addEventListener('mousemove', e => { if (isDragging) move(e.movementX, e.movementY); });
-    c.addEventListener('wheel', e => { camDist = Math.max(15, Math.min(150, camDist + e.deltaY * 0.04)); }, { passive: true });
+    c.addEventListener('wheel', e => { camDist = Math.max(15, Math.min(150, camDist + e.deltaY * 0.2)); }, { passive: true });
     c.addEventListener('touchstart', e => {
         if (e.touches.length === 1) { isDragging = true; previousTouch = e.touches[0]; initialPinchDist = null; }
         else if (e.touches.length === 2) { isDragging = false; initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
@@ -984,7 +984,7 @@ function setupControls() {
         } else if (e.touches.length === 2 && initialPinchDist !== null) {
             if (e.cancelable) e.preventDefault();
             const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            camDist = Math.max(15, Math.min(150, camDist - (d - initialPinchDist) * 0.1)); initialPinchDist = d;
+            camDist = Math.max(15, Math.min(150, camDist - (d - initialPinchDist) * 0.5)); initialPinchDist = d;
         }
     }, { passive: false });
 }
