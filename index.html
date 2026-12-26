@@ -948,6 +948,15 @@ function resetView() {
 }
 function swapAB() {
     ['name', 'gender', 'height', 'hand', 'color'].forEach(f => { const a = $(f + 'A'), b = $(f + 'B'); const t = a.value; a.value = b.value; b.value = t; });
+    // 入れ替えた状態を保存する (身長のinputで手の大きさが再計算されるため、入れ替えた手の値を戻す)
+    const swappedHandA = $('handA').value, swappedHandB = $('handB').value;
+    ['name', 'gender', 'height', 'color'].forEach(field => {
+        ['A', 'B'].forEach(side => {
+            const el = document.getElementById(field + side);
+            if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+    $('handA').value = swappedHandA; $('handB').value = swappedHandB;
     updateScene();
 }
 function togglePanel() {
