@@ -111,6 +111,7 @@
         .input-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; margin-bottom: 10px; }
         .group-a { background: #fff5f0; border: 1px solid #ffe0d0; }
         .group-b { background: #f0f7ff; border: 1px solid #d0e7ff; }
+        .group-layout { background: #f9f9f9; border: 1px solid #eee; }
         .section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
         .section-header strong { font-size: 15px; color: #444; }
         .input-row { display: flex; gap: 8px; align-items: flex-end; width: 100%; }
@@ -231,12 +232,18 @@
             </div>
         </div>
 
-        <div style="padding: 0 5px;">
-            <div class="pose-grid">
-                <button id="btn-pose-0" class="btn-anim active" onclick="setPose(0)">恋人つなぎ</button>
-                <button id="btn-pose-1" class="btn-anim" onclick="setPose(1)">握手</button>
-                <button id="btn-pose-2" class="btn-anim" onclick="setPose(2)">手のひらを合わせる</button>
+        <div class="input-group group-layout">
+            <div class="section-header"><strong>配置設定</strong></div>
+            <div class="input-item">
+                <select id="poseSelect" onchange="setPose(Number(this.value))">
+                    <option value="0" selected>恋人つなぎ</option>
+                    <option value="1">握手</option>
+                    <option value="2">手のひらを合わせる</option>
+                </select>
             </div>
+        </div>
+
+        <div style="padding: 0 5px;">
             <label class="opt-row"><input type="checkbox" id="armToggle" checked onchange="updateArms()">腕（手首から先）を表示</label>
             <button class="switch-btn swap-btn" onclick="swapAB()">⇄ AとBを入れ替える</button>
         </div>
@@ -938,7 +945,7 @@ function updateScene() {
 
 function setPose(i) {
     current = i;
-    POSES.forEach((p, j) => $('btn-pose-' + j).classList.toggle('active', j === i));
+    $('poseSelect').value = String(i);
     resetView();
     scheduleFit(0);
 }
@@ -1037,7 +1044,7 @@ function init() {
 
     Object.assign(window, { updateScene, calcFromHeight, calcFromHand, setPose, swapAB, resetView, togglePanel, updateArms, shareToX });
     resetView();
-    POSES.forEach((p, j) => $('btn-pose-' + j).classList.toggle('active', j === current));
+    $('poseSelect').value = String(current);
     updateScene();
     animate();
 }
@@ -1168,6 +1175,15 @@ init();
       Object.keys(buttons).forEach(function (group) {
         var saved = buttons[group];
         var btn = document.getElementById(saved.id);
+        if (!btn && group === 'setPose' && !(data.controls && data.controls.poseSelect)) {
+          var m = /^btn-pose-(\d+)$/.exec(saved.id || '');
+          var sel = document.getElementById('poseSelect');
+          if (m && sel) {
+            sel.value = m[1];
+            if (sel.value === m[1]) sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          return;
+        }
         if (!btn || buttonGroup(btn) !== group) return;
         if (group.indexOf('toggle') === 0) {
           if ((saved.count || 0) % 2 === 1) btn.click();
